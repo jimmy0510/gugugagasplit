@@ -25,6 +25,7 @@ import {
   Title,
 } from '@/ui/components';
 import { Avatar, AvatarUrlProvider } from '@/ui/Avatar';
+import { KeysCard } from '@/ui/integrity';
 import { spacing } from '@/ui/theme';
 
 export default function MembersScreen() {
@@ -167,6 +168,8 @@ export default function MembersScreen() {
           );
         })}
       </Card>
+
+      <KeysCard groupId={snapshot.group.id} integrity={snapshot.integrity} members={snapshot.members} />
 
       <Card>
         <Heading>群組名稱</Heading>

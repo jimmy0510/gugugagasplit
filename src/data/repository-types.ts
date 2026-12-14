@@ -1,4 +1,10 @@
-import type { Group, GroupSnapshot, SaveExpenseInput, SaveTransferInput } from './types';
+import type {
+  EntityHistory,
+  Group,
+  GroupSnapshot,
+  SaveExpenseInput,
+  SaveTransferInput,
+} from './types';
 
 /**
  * UI 唯一認識的資料介面。
@@ -73,4 +79,16 @@ export interface Repository {
 
   /** 刪除整個群組。軟刪除，只有建立者做得到（伺服器端會擋） */
   deleteGroup(groupId: string): Promise<void>;
+
+  /** 一筆支出或還款的修改紀錄（簽名紀錄 + 這支手機看過的版本） */
+  loadHistory(groupId: string, entityId: string): Promise<EntityHistory>;
+
+  /**
+   * 「我和大家核對過安全碼了」：用這支手機的金鑰替目前看到的成員金鑰背書。
+   * 回傳寫了幾筆背書。網頁版沒有金鑰，回傳 0。
+   */
+  endorseKeys(groupId: string, bindings: { memberId: string; key: string }[]): Promise<number>;
+
+  /** 這支手機的簽名公鑰；網頁版為 null */
+  devicePublicKey(): string | null;
 }

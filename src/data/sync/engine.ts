@@ -41,6 +41,30 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let failures = 0;
 let appStateSub: { remove(): void } | null = null;
 
+/**
+ * 簽名修改紀錄的掛勾，由 repo.local.adapter 在啟動時註冊。
+ * 用註冊而不是直接 import，是因為 repo.local 本身就 import 這個檔（kick），
+ * 直接 import 會繞成循環相依。
+ *
+ * 每個掛勾都自己吞掉錯誤：簽名出問題不能讓記帳同步跟著失敗。
+ */
+export interface LedgerHooks {
+  /** 拉取前：先把手機現在看到的版本存下來（第 0 階段） */
+  beforePull(): void;
+  /** 推送修訂（獨立於 outbox，失敗不會堵住佇列） */
+  push(): Promise<void>;
+  /** 在帳務表之前拉修訂，別人記的帳一到，簽名已經在手上 */
+  pull(): Promise<void>;
+  /** 拉取後：記下新版本、綁金鑰、建基準快照 */
+  afterPull(): void;
+}
+
+let ledger: LedgerHooks | null = null;
+
+export function registerLedgerHooks(hooks: LedgerHooks): void {
+  ledger = hooks;
+}
+
 function emit(patch: Partial<SyncStatus>): void {
   status = { ...status, ...patch };
   for (const listener of listeners) listener(status);
@@ -86,8 +110,15 @@ async function runOnce(): Promise<void> {
   emit({ running: true });
 
   try {
+    ledger?.beforePull();
+    // 修訂推兩次：第一次讓既有群組的修訂搶在帳之前到伺服器；
+    // 新建的群組要等 outbox 把群組建好，第二次才送得進去。
+    await ledger?.push();
     const push = await pushOutbox();
+    await ledger?.push();
+    await ledger?.pull();
     await pullAll();
+    ledger?.afterPull();
 
     if (push.blocked) {
       // 佇列卡住：資料留著，下一輪退避後再試
