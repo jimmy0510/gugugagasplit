@@ -74,8 +74,9 @@ Supabase 免費方案的專案 7 天沒有足夠活動就會被暫停（暫停�
 dashboard 手動恢復，之後就救不回來）。`.github/workflows/supabase-keepalive.yml`
 每三天打一次 PostgREST 保持活動，Actions 頁面也能手動觸發。
 
-GitHub 會在 repo 60 天沒有 commit 時停用排程 workflow——收到暫停預告信時，
-先去 Actions 頁面確認這個 workflow 還開著。
+GitHub 會在 repo 60 天沒有 commit 時停用排程 workflow。這個 workflow 的
+`keep-enabled` job 每次執行都會透過 API 重新啟用自己，所以平常不必管；
+萬一還是收到停用預告信，先去 Actions 頁面確認這個 workflow 還開著。
 
 ## 建置 APK 要先問過
 
