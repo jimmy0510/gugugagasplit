@@ -1,4 +1,5 @@
 import type { SplitInput, SplitType } from '../domain';
+import type { GroupIntegrity, HistoryEntry } from '../ledger/analyze';
 
 /** UI 與資料層之間的共用形狀。Android 與 Web 兩條路徑都回傳這些型別。 */
 
@@ -77,6 +78,19 @@ export interface GroupSnapshot {
   expenses: Expense[];
   transfers: Transfer[];
   receipts: Receipt[];
+  /**
+   * 和簽名修改紀錄對照的結果。沒有任何修訂可對照、或分析失敗時為 undefined，
+   * 畫面就照舊顯示，不出現任何簽名相關的提示。
+   */
+  integrity?: GroupIntegrity;
+}
+
+/** 一筆帳的修改紀錄 */
+export interface EntityHistory {
+  /** 簽名修訂（所有成員共享） */
+  signed: HistoryEntry[];
+  /** 這支手機看過的每個版本（第 0 階段，只在手機上；網頁版沒有） */
+  seen: { seenAt: string; body: unknown }[];
 }
 
 // ---------------------------------------------------------------- 寫入輸入

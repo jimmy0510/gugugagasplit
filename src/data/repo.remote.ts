@@ -1,9 +1,22 @@
 import { computeSplits, type SplitType } from '../domain';
+import {
+  analyzeGroup,
+  DELETED_BODY,
+  entityHeads,
+  expenseBody,
+  nextRevision,
+  transferBody,
+  verifyRevision,
+  type Canonical,
+  type EntityType,
+  type RevisionRow,
+} from '../ledger';
 import { bump } from './changes';
 import { childId, newId, newInviteCode } from './ids';
 import { uploadReceipt } from './receipts';
-import { supabase } from './supabase';
+import { getUserId, supabase } from './supabase';
 import type {
+  EntityHistory,
   Group,
   GroupSnapshot,
   SaveExpenseInput,
@@ -65,7 +78,141 @@ export async function newestActivityGroupId(): Promise<string | null> {
   return rows[0].group_id;
 }
 
+// ---------------------------------------------------------------- 簽名修改紀錄（網頁版）
+//
+// 網頁版沒有私鑰，寫的修訂不簽名（source = 'web'），畫面標「網頁版，未簽名」。
+// 它仍然看得到別人的簽名紀錄並做同樣的對照，只是沒有自己的金鑰當信任起點，
+// 也沒有「這支手機看過的版本」可比（網頁版不存本地資料）。
+// 跟手機一樣：修訂出任何問題都只記 log，不讓記帳失敗。
+
+interface ServerRevision {
+  id: string;
+  group_id: string;
+  entity_type: string;
+  entity_id: string;
+  device_key: string | null;
+  payload: string;
+  sig: string | null;
+  source: string;
+}
+
+const toRow = (r: ServerRevision): RevisionRow => ({
+  id: r.id,
+  groupId: r.group_id,
+  entityType: r.entity_type,
+  entityId: r.entity_id,
+  deviceKey: r.device_key,
+  payload: r.payload,
+  sig: r.sig,
+  source: r.source,
+});
+
+/** 驗過的修訂記在記憶體裡，同一個分頁重載群組時不必重驗簽名 */
+const verifiedIds = new Set<string>();
+
+async function fetchRevisions(groupId: string): Promise<RevisionRow[] | null> {
+  const rows: RevisionRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('ledger_revisions')
+      .select('id, group_id, entity_type, entity_id, device_key, payload, sig, source')
+      .eq('group_id', groupId)
+      .order('received_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + 999);
+    if (error) return null;
+    rows.push(...((data ?? []) as ServerRevision[]).map(toRow));
+    if (!data || data.length < 1000) return rows;
+  }
+}
+
+async function recordWebRevision(
+  groupId: string,
+  entityType: EntityType,
+  entityId: string,
+  body: unknown,
+): Promise<void> {
+  try {
+    const me = await supabase
+      .from('group_members')
+      .select('id')
+      .eq('group_id', groupId)
+      .eq('user_id', getUserId())
+      .is('deleted_at', null)
+      .maybeSingle();
+    if (!me.data) return;
+    const existing = await supabase
+      .from('ledger_revisions')
+      .select('id, group_id, entity_type, entity_id, device_key, payload, sig, source')
+      .eq('group_id', groupId)
+      .eq('entity_type', entityType)
+      .eq('entity_id', entityId);
+    if (existing.error) return;
+    const row = nextRevision({
+      groupId,
+      entityType,
+      entityId,
+      authorMemberId: me.data.id as string,
+      body: body as Canonical,
+      prevs: entityHeads(((existing.data ?? []) as ServerRevision[]).map(toRow), entityType, entityId),
+      signer: null,
+      chain: null,
+    });
+    const { error } = await supabase.from('ledger_revisions').insert({
+      id: row.id,
+      group_id: row.groupId,
+      entity_type: row.entityType,
+      entity_id: row.entityId,
+      device_key: null,
+      payload: row.payload,
+      sig: null,
+      source: row.source,
+    });
+    if (error) console.warn('寫入修改紀錄失敗', error.message);
+  } catch (err) {
+    console.warn('寫入修改紀錄失敗', err);
+  }
+}
+
+/** 寫完帳之後，照伺服器上現在的樣子記一筆（網頁版沒有離線佇列，先寫帳比較單純） */
+async function recordCurrent(groupId: string, type: 'expense' | 'transfer', id: string): Promise<void> {
+  try {
+    const snapshot = await loadSnapshot(groupId);
+    if (!snapshot) return;
+    if (type === 'expense') {
+      const e = snapshot.expenses.find((x) => x.id === id);
+      const receiptIds = snapshot.receipts.filter((r) => r.expenseId === id).map((r) => r.id);
+      await recordWebRevision(groupId, 'expense', id, e ? expenseBody(e, receiptIds) : DELETED_BODY);
+    } else {
+      const t = snapshot.transfers.find((x) => x.id === id);
+      await recordWebRevision(groupId, 'transfer', id, t ? transferBody(t) : DELETED_BODY);
+    }
+  } catch (err) {
+    console.warn('寫入修改紀錄失敗', err);
+  }
+}
+
 export async function loadGroup(groupId: string): Promise<GroupSnapshot | null> {
+  const snapshot = await loadSnapshot(groupId);
+  if (!snapshot) return null;
+  try {
+    const rows = await fetchRevisions(groupId);
+    if (!rows || rows.length === 0) return snapshot;
+    const integrity = analyzeGroup({ rows, viewerKeys: [], snapshot, cryptoChecked: verifiedIds });
+    for (const row of rows) if (!verifiedIds.has(row.id) && verifyRevision(row).ok) verifiedIds.add(row.id);
+    return { ...integrity.display, integrity };
+  } catch (err) {
+    console.warn('分析修改紀錄失敗', err);
+    return snapshot;
+  }
+}
+
+export async function loadHistory(groupId: string, entityId: string): Promise<EntityHistory> {
+  const snapshot = await loadGroup(groupId);
+  return { signed: snapshot?.integrity?.history[entityId] ?? [], seen: [] };
+}
+
+async function loadSnapshot(groupId: string): Promise<GroupSnapshot | null> {
   const [g, members, expenses, payers, splits, transfers, receipts, profiles] = await Promise.all([
     supabase.from('groups').select('*').eq('id', groupId).is('deleted_at', null).maybeSingle(),
     supabase.from('group_members').select('*').eq('group_id', groupId).is('deleted_at', null),
@@ -258,6 +405,7 @@ export async function saveExpense(input: SaveExpenseInput): Promise<string> {
     }
   }
 
+  await recordCurrent(input.groupId, 'expense', expenseId);
   bump();
   return expenseId;
 }
@@ -276,21 +424,23 @@ export async function updateGroup(
   bump();
 }
 
-export async function deleteTransfer(transferId: string): Promise<void> {
+export async function deleteTransfer(transferId: string, groupId: string): Promise<void> {
   const { error } = await supabase
     .from('transfers')
     .update({ deleted_at: nowIso() })
     .eq('id', transferId);
   fail('刪除還款', error);
+  await recordWebRevision(groupId, 'transfer', transferId, DELETED_BODY);
   bump();
 }
 
-export async function deleteExpense(expenseId: string): Promise<void> {
+export async function deleteExpense(expenseId: string, groupId: string): Promise<void> {
   const { error } = await supabase
     .from('expenses')
     .update({ deleted_at: nowIso() })
     .eq('id', expenseId);
   fail('刪除支出', error);
+  await recordWebRevision(groupId, 'expense', expenseId, DELETED_BODY);
   bump();
 }
 
@@ -317,6 +467,7 @@ export async function saveTransfer(input: SaveTransferInput): Promise<string> {
   });
   fail('記錄還款', error);
 
+  await recordCurrent(input.groupId, 'transfer', id);
   bump();
   return id;
 }
@@ -346,15 +497,22 @@ export async function attachReceipt(input: {
     deleted_at: null,
   });
   fail('儲存收據', error);
+  await recordCurrent(input.groupId, 'expense', input.expenseId);
   bump();
 }
 
-export async function removeReceipt(receiptId: string): Promise<void> {
+export async function removeReceipt(receiptId: string, groupId: string): Promise<void> {
+  const { data: receipt } = await supabase
+    .from('receipts')
+    .select('expense_id')
+    .eq('id', receiptId)
+    .maybeSingle();
   const { error } = await supabase
     .from('receipts')
     .update({ deleted_at: nowIso() })
     .eq('id', receiptId);
   fail('移除收據', error);
+  if (receipt?.expense_id) await recordCurrent(groupId, 'expense', receipt.expense_id as string);
   bump();
 }
 

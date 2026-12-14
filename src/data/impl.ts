@@ -23,15 +23,19 @@ const impl: Repository = {
   addMember: remote.addMember,
   updateGroup: remote.updateGroup,
   saveExpense: remote.saveExpense,
-  deleteExpense: async (expenseId) => remote.deleteExpense(expenseId),
+  deleteExpense: remote.deleteExpense,
   saveTransfer: remote.saveTransfer,
-  deleteTransfer: async (transferId) => remote.deleteTransfer(transferId),
+  deleteTransfer: remote.deleteTransfer,
   attachReceipt: remote.attachReceipt,
-  removeReceipt: async (receiptId) => remote.removeReceipt(receiptId),
+  removeReceipt: remote.removeReceipt,
   createInvite: remote.createInvite,
   joinByCode: remote.joinByCode,
   removeMember,
   deleteGroup,
+  loadHistory: remote.loadHistory,
+  // 網頁版沒有金鑰，不能替別人背書
+  endorseKeys: async () => 0,
+  devicePublicKey: () => null,
 };
 
 export default impl;

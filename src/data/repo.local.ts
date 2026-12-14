@@ -14,12 +14,14 @@ import {
   transfers,
 } from './schema.local';
 import { supabase } from './supabase';
+import { expenseBody, recordDeletion, recordRevision, transferBody } from './ledger.local';
 import { kick } from './sync/engine';
 import { enqueue } from './sync/outbox';
 import type {
   Group,
   GroupSnapshot,
   Member,
+  Expense,
   Receipt,
   SaveExpenseInput,
   SaveTransferInput,
@@ -181,6 +183,28 @@ export function loadGroup(groupId: string): GroupSnapshot | null {
   };
 }
 
+// ---------------------------------------------------------------- 簽名用的小工具
+
+function liveReceiptIds(expenseId: string): string[] {
+  return db
+    .select({ id: receipts.id })
+    .from(receipts)
+    .where(and(eq(receipts.expenseId, expenseId), isNull(receipts.deletedAt)))
+    .all()
+    .map((r) => r.id);
+}
+
+/** 收據也簽在支出的內容裡：加一張或拿掉一張，都是這筆支出的一個新版本 */
+function recordReceiptChange(
+  groupId: string,
+  expenseId: string,
+  change: (ids: string[]) => string[],
+): void {
+  const current = loadGroup(groupId)?.expenses.find((e) => e.id === expenseId);
+  if (!current) return;
+  recordRevision(groupId, 'expense', expenseId, expenseBody(current, change(liveReceiptIds(expenseId))));
+}
+
 // ---------------------------------------------------------------- 寫入
 
 export function createGroup(input: {
@@ -215,6 +239,13 @@ export function createGroup(input: {
         updatedAt: ts,
       })
       .run();
+    // 「創世」修訂：建立者的金鑰從這一刻起就是這個群組的信任起點。
+    // 它在伺服器建好群組之後才送得出去（修訂的送出流程會自己重試）。
+    recordRevision(groupId, 'group', groupId, {
+      action: 'create',
+      name: input.name,
+      currency: input.defaultCurrency,
+    });
     enqueue({
       op: 'rpc',
       target: 'create_group',
@@ -238,6 +269,7 @@ export function addMember(input: { groupId: string; name: string; userId?: strin
   const ts = now();
 
   sqlite.withTransactionSync(() => {
+    recordRevision(input.groupId, 'member', id, { action: 'add', name: input.name });
     db.insert(groupMembers)
       .values({
         id,
@@ -285,6 +317,31 @@ export function saveExpense(input: SaveExpenseInput): string {
   const valueByMember = new Map(input.splitInputs.map((i: SplitInput) => [i.memberId, i.value ?? null]));
 
   sqlite.withTransactionSync(() => {
+    // 先簽修訂、再寫快取（見 ledger.local 的 recordRevision）
+    const signed: Expense = {
+      id: expenseId,
+      groupId: input.groupId,
+      title: input.title,
+      category: input.category ?? null,
+      currency: input.currency,
+      amountMinor: input.amountMinor,
+      splitType: input.splitType,
+      paidAt: input.paidAt,
+      createdBy: input.userId,
+      payers: input.payers,
+      splits: splits.map((s) => ({
+        memberId: s.memberId,
+        amountMinor: s.amountMinor,
+        shareValue: valueByMember.get(s.memberId) ?? null,
+      })),
+    };
+    recordRevision(
+      input.groupId,
+      'expense',
+      expenseId,
+      expenseBody(signed, liveReceiptIds(expenseId)),
+    );
+
     const row = {
       id: expenseId,
       groupId: input.groupId,
@@ -509,6 +566,7 @@ export function markGroupDeleted(groupId: string): void {
 export function deleteTransfer(transferId: string, groupId: string): void {
   const ts = now();
   sqlite.withTransactionSync(() => {
+    recordDeletion(groupId, 'transfer', transferId);
     db.update(transfers)
       .set({ deletedAt: ts, updatedAt: ts })
       .where(eq(transfers.id, transferId))
@@ -526,6 +584,7 @@ export function deleteTransfer(transferId: string, groupId: string): void {
 export function deleteExpense(expenseId: string, groupId: string): void {
   const ts = now();
   sqlite.withTransactionSync(() => {
+    recordDeletion(groupId, 'expense', expenseId);
     db.update(expenses)
       .set({ deletedAt: ts, updatedAt: ts })
       .where(eq(expenses.id, expenseId))
@@ -549,6 +608,24 @@ export function saveTransfer(input: SaveTransferInput): string {
   const ts = now();
 
   sqlite.withTransactionSync(() => {
+    recordRevision(
+      input.groupId,
+      'transfer',
+      id,
+      transferBody({
+        id,
+        groupId: input.groupId,
+        fromMemberId: input.fromMemberId,
+        toMemberId: input.toMemberId,
+        currency: input.currency,
+        amountMinor: input.amountMinor,
+        paidCurrency: input.paidCurrency ?? null,
+        paidAmountMinor: input.paidAmountMinor ?? null,
+        paidRate: input.paidRate != null ? String(input.paidRate) : null,
+        note: input.note ?? null,
+        paidAt: input.paidAt,
+      }),
+    );
     const row = {
       id,
       groupId: input.groupId,
@@ -611,6 +688,7 @@ export function attachReceipt(input: {
   const ts = now();
 
   sqlite.withTransactionSync(() => {
+    recordReceiptChange(input.groupId, input.expenseId, (ids) => [...ids, input.receiptId]);
     db.insert(receipts)
       .values({
         id: input.receiptId,
@@ -656,6 +734,10 @@ export function attachReceipt(input: {
 export function removeReceipt(receiptId: string, groupId: string): void {
   const ts = now();
   sqlite.withTransactionSync(() => {
+    const owner = db.select().from(receipts).where(eq(receipts.id, receiptId)).get();
+    if (owner) {
+      recordReceiptChange(groupId, owner.expenseId, (ids) => ids.filter((id) => id !== receiptId));
+    }
     db.update(receipts)
       .set({ deletedAt: ts, updatedAt: ts })
       .where(eq(receipts.id, receiptId))

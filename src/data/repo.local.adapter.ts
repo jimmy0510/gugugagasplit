@@ -1,8 +1,9 @@
 import { migrate } from './db';
+import * as ledger from './ledger.local';
 import { deleteGroup, removeMember } from './invites';
 import * as local from './repo.local';
 import type { Repository } from './repository-types';
-import { kick, start as startSync, syncNow } from './sync/engine';
+import { kick, registerLedgerHooks, start as startSync, syncNow } from './sync/engine';
 import { repairLegacyDeletes } from './sync/outbox';
 
 /**
@@ -17,6 +18,40 @@ const adapter: Repository = {
     // 舊版把軟刪除排成殘缺的 upsert，那種操作會永遠失敗並堵住整個佇列。
     // 必須在啟動同步「之前」改寫掉，否則第一輪推送又會卡在同一筆。
     repairLegacyDeletes();
+    ledger.initLedger();
+    registerLedgerHooks({
+      // 簽名只是附加的保護：這幾步出任何錯都只記 log，不能讓記帳的同步停下來
+      beforePull: () => {
+        try {
+          ledger.observeLocal(local.loadGroup);
+        } catch (err) {
+          console.warn('記錄看過的版本失敗', err);
+        }
+      },
+      push: async () => {
+        try {
+          await ledger.pushRevisions();
+        } catch (err) {
+          console.warn('送出簽名修訂失敗', err);
+        }
+      },
+      pull: async () => {
+        try {
+          await ledger.pullRevisions();
+        } catch (err) {
+          // 伺服器還沒有 ledger_revisions 表（遷移還沒套用）也會走到這裡
+          console.warn('拉取簽名修訂失敗', err);
+        }
+      },
+      afterPull: () => {
+        try {
+          ledger.observeLocal(local.loadGroup);
+          ledger.bootstrapGroups(local.loadGroup);
+        } catch (err) {
+          console.warn('建立簽名基準失敗', err);
+        }
+      },
+    });
     startSync();
   },
 
@@ -35,7 +70,31 @@ const adapter: Repository = {
   },
 
   async loadGroup(groupId) {
-    return local.loadGroup(groupId);
+    const snapshot = local.loadGroup(groupId);
+    if (!snapshot) return null;
+    // 畫面和結餘用對照過簽名的版本：全員升級後，伺服器上被偷改的帳
+    // 會改回最後一個簽名版本顯示，並標出來
+    const integrity = ledger.integrityOf(snapshot);
+    return integrity ? { ...integrity.display, integrity } : snapshot;
+  },
+
+  async loadHistory(groupId, entityId) {
+    const snapshot = local.loadGroup(groupId);
+    const integrity = snapshot ? ledger.integrityOf(snapshot) : null;
+    return {
+      signed: integrity?.history[entityId] ?? [],
+      seen: ledger.localHistoryOf(entityId),
+    };
+  },
+
+  async endorseKeys(groupId, bindings) {
+    const n = ledger.endorseKeys(groupId, bindings);
+    kick();
+    return n;
+  },
+
+  devicePublicKey() {
+    return ledger.devicePublicKey();
   },
 
   async createGroup(input) {

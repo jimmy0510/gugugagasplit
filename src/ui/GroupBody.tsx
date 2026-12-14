@@ -24,6 +24,7 @@ import {
 } from '@/ui/components';
 import { Avatar, AvatarUrlProvider } from '@/ui/Avatar';
 import { dayKey, formatAmounts, formatDate } from '@/ui/format';
+import { EntityMark, IntegrityBanner, needsIntegrityBanner } from '@/ui/integrity';
 import { spacing } from '@/ui/theme';
 
 /**
@@ -187,6 +188,10 @@ export function GroupBody({ groupId }: { groupId: string }) {
             </Banner>
           ) : null,
 
+          needsIntegrityBanner(snapshot.integrity) ? (
+            <IntegrityBanner key="integrity" integrity={snapshot.integrity} />
+          ) : null,
+
           <Button
             key="add"
             label="新增支出"
@@ -235,6 +240,7 @@ export function GroupBody({ groupId }: { groupId: string }) {
                                 {`${view.nameOf(transfer.fromMemberId)} → ${view.nameOf(transfer.toMemberId)}`}
                               </Caption>
                               {transfer.note ? <Caption>{transfer.note}</Caption> : null}
+                              <EntityMark entity={snapshot.integrity?.entities[transfer.id]} />
                             </View>
                             <View style={{ alignItems: 'flex-end', gap: 2 }}>
                               <Mono size={15} weight="700">
@@ -315,6 +321,7 @@ export function GroupBody({ groupId }: { groupId: string }) {
                                     而不是留一個空的標題列撐出多餘的高度。 */}
                                 {expense.title.trim() ? <Heading>{expense.title}</Heading> : null}
                                 <Caption>{`${payerNames} 付`}</Caption>
+                                <EntityMark entity={snapshot.integrity?.entities[expense.id]} />
                               </View>
                               <View style={{ alignItems: 'flex-end', gap: 2 }}>
                                 <Mono size={15} weight="700">

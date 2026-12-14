@@ -22,6 +22,8 @@ const WATCHED_TABLES = [
   'transfers',
   'group_members',
   'receipts',
+  // 帳目簽名的修改紀錄：別人的手機補傳修訂時，畫面上的 ✓ 和警告要跟著更新
+  'ledger_revisions',
 ] as const;
 
 /**

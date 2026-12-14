@@ -35,6 +35,7 @@ import {
   Screen,
   Segmented,
 } from '@/ui/components';
+import { HistoryCard } from '@/ui/integrity';
 import { ReceiptStrip } from '@/ui/ReceiptStrip';
 import { spacing, useTheme } from '@/ui/theme';
 
@@ -436,6 +437,10 @@ function ExpenseForm({
             }
           }}
         />
+      ) : null}
+
+      {existing ? (
+        <HistoryCard groupId={snapshot.group.id} entityId={existing.id} nameOf={nameOf} />
       ) : null}
 
       <Caption>{`付款人目前只支援一位。多人共同付款的資料結構已經備好，之後補上介面。`}</Caption>

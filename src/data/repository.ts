@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDataVersion } from './changes';
 import impl from './impl';
 import type { Repository } from './repository-types';
-import type { Group, GroupSnapshot } from './types';
+import type { EntityHistory, Group, GroupSnapshot } from './types';
 
 /**
  * 資料層的唯一入口。
@@ -61,6 +61,14 @@ function useAsyncData<T>(load: () => Promise<T>, deps: unknown[]): {
 
 export function useGroups() {
   return useAsyncData<Group[]>(() => repository.listGroups(), []);
+}
+
+/** 一筆帳的修改紀錄（簽名紀錄 + 這支手機看過的版本） */
+export function useEntityHistory(groupId: string, entityId: string | undefined) {
+  return useAsyncData<EntityHistory | null>(
+    () => (entityId ? repository.loadHistory(groupId, entityId) : Promise.resolve(null)),
+    [groupId, entityId],
+  );
 }
 
 export function useGroup(groupId: string | undefined) {
