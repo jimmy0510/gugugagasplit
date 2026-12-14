@@ -1,0 +1,24 @@
+# 手動推出純 JS 的改動：手機走 OTA（preview 頻道，跟目前的 APK 同一個 runtime），
+# 網頁版部署到正式網址。沒有 on: 觸發條件，只會在有人手動執行時跑。
+# EXPO_PUBLIC_* 跟 eas.json 建置設定裡的一樣，是公開的 publishable key。
+name: Ship JS (OTA + web)
+
+jobs:
+  update_android:
+    name: OTA 更新（Android, preview）
+    type: update
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://ielczttxqhgmpefbolvb.supabase.co
+      EXPO_PUBLIC_SUPABASE_KEY: sb_publishable_7N33sjVdcGN_qMyLYcnZOQ_Em74n49h
+    params:
+      platform: android
+      channel: preview
+
+  deploy_web:
+    name: 部署網頁版
+    type: deploy
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://ielczttxqhgmpefbolvb.supabase.co
+      EXPO_PUBLIC_SUPABASE_KEY: sb_publishable_7N33sjVdcGN_qMyLYcnZOQ_Em74n49h
+    params:
+      prod: true
