@@ -18,6 +18,7 @@ import { getUserId, supabase } from './supabase';
 import type {
   EntityHistory,
   Group,
+  GroupPatch,
   GroupSnapshot,
   SaveExpenseInput,
   SaveTransferInput,
@@ -43,7 +44,8 @@ function fail(action: string, error: { message: string } | null): void {
 export async function listGroups(): Promise<Group[]> {
   const { data, error } = await supabase
     .from('groups')
-    .select('id, name, default_currency, created_by, archived_at')
+    // 用 * 而不是列欄位：伺服器還沒套 0015（背景欄位）時，點名不存在的欄位會讓整個查詢失敗
+    .select('*')
     .is('deleted_at', null);
   fail('載入群組', error);
 
@@ -53,6 +55,8 @@ export async function listGroups(): Promise<Group[]> {
     defaultCurrency: g.default_currency,
     createdBy: g.created_by,
     archivedAt: g.archived_at,
+    backgroundColor: g.background_color ?? null,
+    backgroundPath: g.background_path ?? null,
   }));
 }
 
@@ -240,6 +244,8 @@ async function loadSnapshot(groupId: string): Promise<GroupSnapshot | null> {
       defaultCurrency: g.data.default_currency,
       createdBy: g.data.created_by,
       archivedAt: g.data.archived_at,
+      backgroundColor: g.data.background_color ?? null,
+      backgroundPath: g.data.background_path ?? null,
     },
     members: (members.data ?? []).map((m) => ({
       id: m.id,
@@ -410,13 +416,12 @@ export async function saveExpense(input: SaveExpenseInput): Promise<string> {
   return expenseId;
 }
 
-export async function updateGroup(
-  groupId: string,
-  patch: { name?: string; defaultCurrency?: string },
-): Promise<void> {
-  const values: Record<string, string> = {};
+export async function updateGroup(groupId: string, patch: GroupPatch): Promise<void> {
+  const values: Record<string, string | null> = {};
   if (patch.name !== undefined) values.name = patch.name;
   if (patch.defaultCurrency !== undefined) values.default_currency = patch.defaultCurrency;
+  if (patch.backgroundColor !== undefined) values.background_color = patch.backgroundColor;
+  if (patch.backgroundPath !== undefined) values.background_path = patch.backgroundPath;
   if (Object.keys(values).length === 0) return;
 
   const { error } = await supabase.from('groups').update(values).eq('id', groupId);

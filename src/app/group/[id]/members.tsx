@@ -1,13 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Share, View } from 'react-native';
+import { Platform, Pressable, Share, Text, View } from 'react-native';
 
 import { COMMON_CURRENCIES, computeNetBalances, currenciesOf, formatWithCurrency } from '@/domain';
+import { pickAndUploadGroupBackground, removeGroupBackgroundFile } from '@/data/group-backgrounds';
 import { inviteLinkFor } from '@/data/invites';
 import { useGroupRealtime } from '@/data/realtime';
 import { repository, useGroup } from '@/data/repository';
 import { getUserId } from '@/data/supabase';
+import type { GroupPatch } from '@/data/types';
 import {
   Banner,
   Body,
@@ -25,8 +27,9 @@ import {
   Title,
 } from '@/ui/components';
 import { Avatar, AvatarUrlProvider } from '@/ui/Avatar';
+import { BACKGROUND_PRESETS, GroupBackground, normalizeHex } from '@/ui/GroupBackground';
 import { KeysCard } from '@/ui/integrity';
-import { spacing } from '@/ui/theme';
+import { radius, spacing, useTheme } from '@/ui/theme';
 
 export default function MembersScreen() {
   const router = useRouter();
@@ -46,6 +49,9 @@ export default function MembersScreen() {
   const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [hexDraft, setHexDraft] = useState('');
+  // 哪個背景操作正在跑：一次只做一件，免得照片還在上傳就又點了顏色
+  const [bgBusy, setBgBusy] = useState<'color' | 'photo' | 'preset' | null>(null);
 
   if (loading && !snapshot) return <Screen><Loading /></Screen>;
   if (!snapshot) return <Screen><Banner>找不到群組</Banner></Screen>;
@@ -54,6 +60,38 @@ export default function MembersScreen() {
 
   // 名稱輸入框的當前值：使用者動過就用他打的，沒動過就跟著伺服器
   const nameDraft = groupName ?? snapshot.group.name;
+
+  /**
+   * 換背景。顏色和照片二選一，所以每次都兩個欄位一起寫。
+   *
+   * 寫成功之後才刪舊照片——順序反過來的話，寫入失敗時群組會指向一張已經不存在的圖。
+   * 寫入失敗而且這次是剛上傳的新照片，就把新照片刪掉，不留孤兒檔案。
+   * 回傳是否成功，讓呼叫端決定要不要清掉輸入框。
+   */
+  const applyBackground = async (
+    patch: Required<Pick<GroupPatch, 'backgroundColor' | 'backgroundPath'>>,
+    busyKind: 'color' | 'preset' | null = 'preset',
+  ): Promise<boolean> => {
+    const previousPath = snapshot.group.backgroundPath;
+    if (busyKind) setBgBusy(busyKind);
+    setError(null);
+    try {
+      await repository.updateGroup(snapshot.group.id, patch);
+      if (previousPath && previousPath !== patch.backgroundPath) {
+        void removeGroupBackgroundFile(previousPath);
+      }
+      reload();
+      return true;
+    } catch (err) {
+      if (patch.backgroundPath && patch.backgroundPath !== previousPath) {
+        void removeGroupBackgroundFile(patch.backgroundPath);
+      }
+      setError(err instanceof Error ? err.message : String(err));
+      return false;
+    } finally {
+      if (busyKind) setBgBusy(null);
+    }
+  };
 
   // 只有群組建立者能移除成員（伺服器端也會再擋一次）
   const me = snapshot.members.find((m) => m.userId === myUserId);
@@ -167,68 +205,10 @@ export default function MembersScreen() {
             </View>
           );
         })}
-      </Card>
 
-      <KeysCard groupId={snapshot.group.id} integrity={snapshot.integrity} members={snapshot.members} />
-
-      <Card>
-        <Heading>群組名稱</Heading>
-        <Field
-          label="名稱"
-          value={nameDraft}
-          onChangeText={setGroupName}
-          placeholder="例如：日本旅遊"
-          maxLength={40}
-        />
-        <Button
-          label="改名"
-          busy={renaming}
-          disabled={nameDraft.trim().length === 0 || nameDraft.trim() === snapshot.group.name}
-          onPress={async () => {
-            setRenaming(true);
-            setError(null);
-            try {
-              await repository.updateGroup(snapshot.group.id, {
-                name: nameDraft.trim(),
-              });
-              // 交還給伺服器的值，免得存檔後畫面停在本地那份
-              setGroupName(null);
-              reload();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : String(err));
-            } finally {
-              setRenaming(false);
-            }
-          }}
-        />
-        <Caption>群組裡的每個人都會看到新名字。</Caption>
-      </Card>
-
-      <Card>
-        <Heading>主幣別</Heading>
-        <Caption>
-          新增支出時預設用這個幣別，群組頁的結餘也以它排序。
-          換幣別不會動到任何既有帳目——每筆支出都留在它記帳時的幣別裡。
-        </Caption>
-        <View style={{ marginTop: spacing.md }}>
-          <Segmented
-            options={COMMON_CURRENCIES.slice(0, 6).map((c) => ({ value: c, label: c }))}
-            value={snapshot.group.defaultCurrency}
-            onChange={(currency) => {
-              setError(null);
-              repository
-                .updateGroup(snapshot.group.id, { defaultCurrency: currency })
-                .then(reload)
-                .catch((err: unknown) =>
-                  setError(err instanceof Error ? err.message : String(err)),
-                );
-            }}
-          />
-        </View>
-      </Card>
-
-      <Card>
-        <Heading>新增一個人</Heading>
+        {/* 新增成員與邀請放在成員清單底下：都是「讓群組多一個人」，跟名單放在一起比較好找 */}
+        <Divider strong />
+        <Label>新增一個人</Label>
         <Caption>朋友不用註冊也能被記帳，之後他用邀請碼加入時再自己建立帳號。</Caption>
         <Field label="名字" value={newName} onChangeText={setNewName} placeholder="例如：阿華" maxLength={20} />
         <Button
@@ -249,10 +229,8 @@ export default function MembersScreen() {
             }
           }}
         />
-      </Card>
-
-      <Card>
-        <Heading>邀請朋友加入</Heading>
+        <Divider strong />
+        <Label>邀請朋友加入</Label>
         {inviteCode ? (
           <View>
             <Label>邀請連結</Label>
@@ -335,6 +313,142 @@ ${link}`;
         )}
       </Card>
 
+      <Card>
+        <Heading>群組名稱</Heading>
+        <GroupBackground
+          name={nameDraft.trim() || snapshot.group.name}
+          backgroundColor={snapshot.group.backgroundColor}
+          backgroundPath={snapshot.group.backgroundPath}
+        />
+        <Field
+          label="名稱"
+          value={nameDraft}
+          onChangeText={setGroupName}
+          placeholder="例如：日本旅遊"
+          maxLength={40}
+        />
+        <Button
+          label="改名"
+          busy={renaming}
+          disabled={nameDraft.trim().length === 0 || nameDraft.trim() === snapshot.group.name}
+          onPress={async () => {
+            setRenaming(true);
+            setError(null);
+            try {
+              await repository.updateGroup(snapshot.group.id, {
+                name: nameDraft.trim(),
+              });
+              // 交還給伺服器的值，免得存檔後畫面停在本地那份
+              setGroupName(null);
+              reload();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : String(err));
+            } finally {
+              setRenaming(false);
+            }
+          }}
+        />
+        <Caption>群組裡的每個人都會看到新名字。</Caption>
+
+        <Divider strong />
+        <Label>背景</Label>
+        <Caption>選一個顏色或上傳一張照片，群組頁最上方會用它襯著群組名稱。顏色和照片一次只能用一種。</Caption>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginRight: -spacing.sm }}>
+          <Swatch
+            label="無"
+            color={null}
+            selected={!snapshot.group.backgroundColor && !snapshot.group.backgroundPath}
+            onPress={() => {
+              if (bgBusy === null) void applyBackground({ backgroundColor: null, backgroundPath: null });
+            }}
+          />
+          {BACKGROUND_PRESETS.map((color) => (
+            <Swatch
+              key={color}
+              color={color}
+              selected={!snapshot.group.backgroundPath && snapshot.group.backgroundColor === color}
+              onPress={() => {
+                if (bgBusy === null) void applyBackground({ backgroundColor: color, backgroundPath: null });
+              }}
+            />
+          ))}
+        </View>
+        <Field
+          label="自訂色碼"
+          hint="例如 #E8A87C"
+          value={hexDraft}
+          onChangeText={setHexDraft}
+          placeholder="#RRGGBB"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={7}
+        />
+        <Button
+          label="套用這個顏色"
+          variant="secondary"
+          busy={bgBusy === 'color'}
+          disabled={bgBusy !== null || hexDraft.trim().length === 0}
+          onPress={() => {
+            const color = normalizeHex(hexDraft);
+            if (!color) {
+              setError('色碼要是 6 位的十六進位數字，例如 #E8A87C。');
+              return;
+            }
+            void applyBackground({ backgroundColor: color, backgroundPath: null }, 'color').then(
+              (ok) => {
+                if (ok) setHexDraft('');
+              },
+            );
+          }}
+        />
+        <Button
+          label={snapshot.group.backgroundPath ? '換一張背景照片' : '上傳背景照片'}
+          variant="secondary"
+          busy={bgBusy === 'photo'}
+          disabled={bgBusy !== null}
+          onPress={async () => {
+            setBgBusy('photo');
+            setError(null);
+            let uploaded: string | null = null;
+            try {
+              uploaded = await pickAndUploadGroupBackground(snapshot.group.id);
+              if (!uploaded) return; // 使用者取消
+              await applyBackground({ backgroundColor: null, backgroundPath: uploaded }, null);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : String(err));
+            } finally {
+              setBgBusy(null);
+            }
+          }}
+        />
+        <Caption>照片會先壓縮再上傳（寬 1600px 以內），需要連線。</Caption>
+      </Card>
+
+      <Card>
+        <Heading>主幣別</Heading>
+        <Caption>
+          新增支出時預設用這個幣別，群組頁的結餘也以它排序。
+          換幣別不會動到任何既有帳目——每筆支出都留在它記帳時的幣別裡。
+        </Caption>
+        <View style={{ marginTop: spacing.md }}>
+          <Segmented
+            options={COMMON_CURRENCIES.slice(0, 6).map((c) => ({ value: c, label: c }))}
+            value={snapshot.group.defaultCurrency}
+            onChange={(currency) => {
+              setError(null);
+              repository
+                .updateGroup(snapshot.group.id, { defaultCurrency: currency })
+                .then(reload)
+                .catch((err: unknown) =>
+                  setError(err instanceof Error ? err.message : String(err)),
+                );
+            }}
+          />
+        </View>
+      </Card>
+
+      <KeysCard groupId={snapshot.group.id} integrity={snapshot.integrity} members={snapshot.members} />
+
       {isOwner ? (
         <Card>
           <Heading>刪除群組</Heading>
@@ -381,5 +495,56 @@ ${link}`;
       {error ? <Banner>{error}</Banner> : null}
     </Screen>
     </AvatarUrlProvider>
+  );
+}
+
+/** 一顆可選的色票。null 代表「不用背景」 */
+function Swatch({
+  color,
+  label,
+  selected,
+  onPress,
+}: {
+  color: string | null;
+  label?: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const t = useTheme();
+  const size = 36;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={color ?? '不用背景'}
+      accessibilityState={{ selected }}
+      hitSlop={4}
+      style={({ pressed }) => ({
+        width: size + 6,
+        height: size + 6,
+        marginRight: spacing.sm,
+        marginBottom: spacing.sm,
+        borderRadius: radius.pill,
+        borderWidth: 2,
+        // 選中的那顆外圍一圈主色，沒選中的留同寬的透明圈，切換時不會跳動
+        borderColor: selected ? t.text : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed ? 0.6 : 1,
+      })}>
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius.pill,
+          backgroundColor: color ?? t.surfaceAlt,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        {label ? (
+          <Text style={{ color: t.textDim, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }

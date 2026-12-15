@@ -57,6 +57,9 @@ const TABLES: TableSpec[] = [
       updatedAt: r.updated_at,
       archivedAt: s(r, 'archived_at'),
       deletedAt: s(r, 'deleted_at'),
+      // 伺服器還沒套 0015 時這兩個欄位不存在，?? null 讓它安靜地當成沒設定
+      backgroundColor: s(r, 'background_color') ?? null,
+      backgroundPath: s(r, 'background_path') ?? null,
     }),
   },
   {

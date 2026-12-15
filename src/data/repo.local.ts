@@ -19,6 +19,7 @@ import { kick } from './sync/engine';
 import { enqueue } from './sync/outbox';
 import type {
   Group,
+  GroupPatch,
   GroupSnapshot,
   Member,
   Expense,
@@ -55,6 +56,8 @@ export function listGroups(): Group[] {
       defaultCurrency: g.defaultCurrency,
       createdBy: g.createdBy,
       archivedAt: g.archivedAt,
+      backgroundColor: g.backgroundColor ?? null,
+      backgroundPath: g.backgroundPath ?? null,
     }));
 }
 
@@ -124,6 +127,8 @@ export function loadGroup(groupId: string): GroupSnapshot | null {
       defaultCurrency: g.defaultCurrency,
       createdBy: g.createdBy,
       archivedAt: g.archivedAt,
+      backgroundColor: g.backgroundColor ?? null,
+      backgroundPath: g.backgroundPath ?? null,
     },
     members: members.map(
       (m): Member => ({
@@ -518,10 +523,10 @@ function replaceChildren(input: {
 
 export function updateGroup(
   groupId: string,
-  patch: { name?: string; defaultCurrency?: string },
+  patch: Pick<GroupPatch, 'name' | 'defaultCurrency'>,
 ): void {
   // 本地欄位與伺服器欄位名稱不同，兩邊各存一份對照
-  const local: { name?: string; defaultCurrency?: string } = {};
+  const local: Pick<GroupPatch, 'name' | 'defaultCurrency'> = {};
   const remote: Record<string, string> = {};
   if (patch.name !== undefined) {
     local.name = patch.name;
@@ -547,6 +552,41 @@ export function updateGroup(
   });
   bump();
   kick();
+}
+
+/**
+ * 換群組背景（顏色或照片）。直接寫伺服器，成功了才寫本地。
+ *
+ * 不排進送出佇列，理由有二：
+ * - 背景照片本來就得連線上傳，顏色跟著同一條路，行為一致。
+ * - 佇列是嚴格依序、一筆失敗就整條卡住。萬一 App 比伺服器的 migration 早一步更新，
+ *   伺服器上還沒有 background_* 欄位，排進佇列的那筆會永遠失敗，把後面的支出全擋住。
+ *   直接寫的話，失敗只是這次換背景失敗，帳目照常同步。
+ */
+export async function updateGroupBackground(
+  groupId: string,
+  patch: Pick<GroupPatch, 'backgroundColor' | 'backgroundPath'>,
+): Promise<void> {
+  const local: Pick<GroupPatch, 'backgroundColor' | 'backgroundPath'> = {};
+  const remote: Record<string, string | null> = {};
+  if (patch.backgroundColor !== undefined) {
+    local.backgroundColor = patch.backgroundColor;
+    remote.background_color = patch.backgroundColor;
+  }
+  if (patch.backgroundPath !== undefined) {
+    local.backgroundPath = patch.backgroundPath;
+    remote.background_path = patch.backgroundPath;
+  }
+  if (Object.keys(remote).length === 0) return;
+
+  const { error } = await supabase.from('groups').update(remote).eq('id', groupId);
+  if (error) throw new Error(`更新群組背景失敗：${error.message}`);
+
+  db.update(groups)
+    .set({ ...local, updatedAt: now() })
+    .where(eq(groups.id, groupId))
+    .run();
+  bump();
 }
 
 /**

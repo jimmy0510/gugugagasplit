@@ -24,6 +24,7 @@ import {
 } from '@/ui/components';
 import { Avatar, AvatarUrlProvider } from '@/ui/Avatar';
 import { dayKey, formatAmounts, formatDate } from '@/ui/format';
+import { GroupBackground, hasGroupBackground } from '@/ui/GroupBackground';
 import { EntityMark, IntegrityBanner, needsIntegrityBanner } from '@/ui/integrity';
 import { spacing } from '@/ui/theme';
 
@@ -119,6 +120,16 @@ export function GroupBody({ groupId }: { groupId: string }) {
     <AvatarUrlProvider members={snapshot.members}>
       {spaced(
         [
+          // 有設背景才顯示；沒設的群組維持原本的樣子，不多一塊空白
+          hasGroupBackground(snapshot.group) ? (
+            <GroupBackground
+              key="background"
+              name={snapshot.group.name}
+              backgroundColor={snapshot.group.backgroundColor}
+              backgroundPath={snapshot.group.backgroundPath}
+            />
+          ) : null,
+
           <Card key="balances">
             <Label>每個人的結餘</Label>
             <View style={{ gap: spacing.md }}>

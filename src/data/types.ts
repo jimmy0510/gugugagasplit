@@ -9,6 +9,18 @@ export interface Group {
   defaultCurrency: string;
   createdBy: string;
   archivedAt: string | null;
+  /** 群組背景色 '#RRGGBB'。跟 backgroundPath 二選一，都沒有就是預設樣式 */
+  backgroundColor: string | null;
+  /** 群組背景圖的 storage 路徑（group-backgrounds bucket） */
+  backgroundPath: string | null;
+}
+
+/** 改群組本身的欄位時能帶的東西。只傳要改的那些；背景欄位傳 null 代表清掉 */
+export interface GroupPatch {
+  name?: string;
+  defaultCurrency?: string;
+  backgroundColor?: string | null;
+  backgroundPath?: string | null;
 }
 
 export interface Member {
