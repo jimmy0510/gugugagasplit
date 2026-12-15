@@ -29,6 +29,7 @@ import {
 import { Avatar, AvatarUrlProvider } from '@/ui/Avatar';
 import { BACKGROUND_PRESETS, GroupBackground, normalizeHex } from '@/ui/GroupBackground';
 import { KeysCard } from '@/ui/integrity';
+import { QrCode } from '@/ui/QrCode';
 import { radius, spacing, useTheme } from '@/ui/theme';
 
 export default function MembersScreen() {
@@ -47,6 +48,7 @@ export default function MembersScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hexDraft, setHexDraft] = useState('');
@@ -90,6 +92,21 @@ export default function MembersScreen() {
       return false;
     } finally {
       if (busyKind) setBgBusy(null);
+    }
+  };
+
+  /** 產生邀請碼。withQr：按的是「產生 QR Code」，產生完直接把 QR Code 攤開 */
+  const createInvite = async (withQr: boolean) => {
+    setBusy(true);
+    setShowQr(withQr);
+    setError(null);
+    try {
+      setInviteCode(await repository.createInvite(snapshot.group.id, myUserId));
+      setCopied(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -237,6 +254,21 @@ export default function MembersScreen() {
             <View style={{ marginTop: spacing.sm }}>
               <Body style={{ fontSize: 14 }}>{inviteLinkFor(inviteCode)}</Body>
             </View>
+            {showQr ? (
+              <View style={{ marginTop: spacing.md, alignItems: 'center' }}>
+                <QrCode value={inviteLinkFor(inviteCode)} size={220} />
+                <View style={{ marginTop: spacing.sm }}>
+                  <Caption>對方用手機相機掃這個 QR Code，就會打開同一個邀請連結。</Caption>
+                </View>
+              </View>
+            ) : null}
+            <View style={{ marginTop: spacing.md }}>
+              <Button
+                label={showQr ? '收起 QR Code' : '顯示 QR Code'}
+                variant="secondary"
+                onPress={() => setShowQr((v) => !v)}
+              />
+            </View>
             <View style={{ marginTop: spacing.md }}>
               <Button
                 label="分享連結"
@@ -294,19 +326,18 @@ ${link}`;
             <View style={{ marginTop: spacing.md }}>
               <Button
                 label="產生邀請連結"
-                busy={busy}
-                onPress={async () => {
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    setInviteCode(await repository.createInvite(snapshot.group.id, myUserId));
-                    setCopied(false);
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : String(err));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                busy={busy && !showQr}
+                disabled={busy}
+                onPress={() => void createInvite(false)}
+              />
+            </View>
+            <View style={{ marginTop: spacing.sm }}>
+              <Button
+                label="產生 QR Code"
+                variant="secondary"
+                busy={busy && showQr}
+                disabled={busy}
+                onPress={() => void createInvite(true)}
               />
             </View>
           </View>

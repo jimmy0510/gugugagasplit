@@ -20,6 +20,7 @@ import {
   Screen,
   Title,
 } from '@/ui/components';
+import { InstallPrompt } from '@/ui/InstallPrompt';
 import { radius, spacing, useTheme } from '@/ui/theme';
 
 /**
@@ -107,6 +108,8 @@ export default function JoinScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: '加入群組' }} />
+      {/* 手機瀏覽器打開邀請時，先問要不要裝 App／加到主畫面（只在網頁版出現） */}
+      <InstallPrompt inviteCode={code} />
 
       <Title>你被邀請加入</Title>
 
