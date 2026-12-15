@@ -104,6 +104,9 @@ npx eas-cli env:set --name GOOGLE_SERVICES_JSON --type file   --value ./google-s
 `eas update --channel preview` 推出去，使用者開兩次 App 就會換新，不必重裝。
 改到原生層的東西（app 圖示、啟動畫面、權限、新增原生套件、升 SDK）仍然要重建，
 那種時候要把 `app.json` 的 `version` 往上跳，舊安裝檔才不會收到跟它不相容的更新。
+跳的時候直接設成這次 GitHub Release 的標籤（標籤 `v1.7.0` → `"version": "1.7.0"`）：
+App 裡的「有新版」檢查是拿手機上 APK 的這個數字去跟最新 Release 的標籤比。
+（v1.6.0 以前的 APK 都還是 1.0.0，程式裡已經把它當成 1.6.0。）
 
 ## 專案結構
 

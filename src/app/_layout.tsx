@@ -9,6 +9,7 @@ import { repository } from '@/data/repository';
 import { ensureSignedIn } from '@/data/supabase';
 import { Body, Card, Loading, Screen, Title } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
+import { UpdatePrompt } from '@/ui/UpdatePrompt';
 
 /**
  * 啟動流程：
@@ -133,6 +134,7 @@ export default function RootLayout() {
         <Stack.Screen name="expense/edit" options={{ title: '支出', presentation: 'modal' }} />
         <Stack.Screen name="transfer/new" options={{ title: '記錄還款', presentation: 'modal' }} />
       </Stack>
+      <UpdatePrompt />
     </>
   );
 }
