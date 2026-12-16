@@ -106,7 +106,14 @@ const adapter: Repository = {
   },
 
   async updateGroup(groupId, patch) {
-    local.updateGroup(groupId, patch);
+    const { backgroundColor, backgroundPath, ...rest } = patch;
+    // 背景直接寫伺服器（理由見 updateGroupBackground），其他欄位照常走本地 + 佇列
+    if (backgroundColor !== undefined || backgroundPath !== undefined) {
+      await local.updateGroupBackground(groupId, { backgroundColor, backgroundPath });
+    }
+    if (rest.name !== undefined || rest.defaultCurrency !== undefined) {
+      local.updateGroup(groupId, rest);
+    }
   },
 
   async saveExpense(input) {

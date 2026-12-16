@@ -177,6 +177,14 @@ const MIGRATIONS: string[] = [
   );
   create index local_history_entity_idx on local_history (entity_id, id);
   `,
+
+  // v4：群組背景（自訂顏色或背景圖的 storage 路徑）。
+  // 已經拉過的群組不會因為加欄位就重拉，所以舊群組在本地是 null，
+  // 直到有人改了背景、updated_at 前進，下一輪拉取才帶回來——本來就該是 null，剛好一致。
+  `
+  alter table groups add column background_color text;
+  alter table groups add column background_path text;
+  `,
 ];
 
 export const sqlite = openDatabaseSync('gugugagasplit.db', {

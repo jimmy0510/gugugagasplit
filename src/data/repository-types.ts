@@ -1,6 +1,7 @@
 import type {
   EntityHistory,
   Group,
+  GroupPatch,
   GroupSnapshot,
   SaveExpenseInput,
   SaveTransferInput,
@@ -46,12 +47,12 @@ export interface Repository {
   addMember(input: { groupId: string; name: string; userId?: string }): Promise<string>;
 
   /**
-   * 改群組本身的欄位（名稱、主幣別）。只傳要改的那些。
+   * 改群組本身的欄位（名稱、主幣別、背景）。只傳要改的那些。
    *
    * 換主幣別只影響「新增支出的預設幣別」與「結餘排序依據」，
    * 不會動到任何既有帳目——每筆支出永遠留在它自己記帳時的幣別裡。
    */
-  updateGroup(groupId: string, patch: { name?: string; defaultCurrency?: string }): Promise<void>;
+  updateGroup(groupId: string, patch: GroupPatch): Promise<void>;
 
   saveExpense(input: SaveExpenseInput): Promise<string>;
   deleteExpense(expenseId: string, groupId: string): Promise<void>;

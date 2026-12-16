@@ -18,6 +18,8 @@ export const groups = sqliteTable('groups', {
   updatedAt: text('updated_at').notNull(),
   archivedAt: text('archived_at'),
   deletedAt: text('deleted_at'),
+  backgroundColor: text('background_color'),
+  backgroundPath: text('background_path'),
 });
 
 export const groupMembers = sqliteTable(

@@ -63,7 +63,7 @@ const transfer: Transfer = {
 };
 
 const snapshot = (over: Partial<GroupSnapshot> = {}): GroupSnapshot => ({
-  group: { id: G, name: '旅行', defaultCurrency: 'TWD', createdBy: 'u-alice', archivedAt: null },
+  group: { id: G, name: '旅行', defaultCurrency: 'TWD', createdBy: 'u-alice', archivedAt: null, backgroundColor: null, backgroundPath: null },
   members: [member(ALICE, 'u-alice', 'Alice'), member(BOB, 'u-bob', 'Bob'), member(GHOST, null, '阿鬼')],
   expenses: [],
   transfers: [],
