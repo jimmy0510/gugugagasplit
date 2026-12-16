@@ -384,7 +384,7 @@ ${link}`;
 
         <Divider strong />
         <Label>背景</Label>
-        <Caption>選一個顏色或上傳一張照片，群組頁最上方會用它襯著群組名稱。顏色和照片一次只能用一種。</Caption>
+        <Caption>選一個顏色或上傳一張照片，整個群組的畫面都會換成它的色系；照片會鋪滿整頁當背景，建議用直式的。顏色和照片一次只能用一種。</Caption>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginRight: -spacing.sm }}>
           <Swatch
             label="無"

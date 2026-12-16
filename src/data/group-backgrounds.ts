@@ -11,22 +11,32 @@ import { supabase } from './supabase';
  * 路徑是 {group_id}/{隨機 id}.jpg，每次上傳都換新檔名：groups.background_path
  * 一定會變，增量同步與 realtime 才會把新背景帶給其他人。舊檔案在換掉之後刪除。
  *
- * 壓到寬 1600px / JPEG q0.75：背景只是襯底，不需要原始解析度，
+ * 長邊壓到 1920px / JPEG q0.75：背景只是襯底，不需要原始解析度，
  * Supabase 免費方案也只有 1GB。伺服器端上限 3MB 是最後防線。
  *
  * 上傳需要連線——跟產生邀請連結一樣，離線時直接告訴使用者，不排進佇列。
  */
 
 const BUCKET = 'group-backgrounds';
-const MAX_EDGE = 1600;
+const MAX_EDGE = 1920;
 const QUALITY = 0.75;
 
-/** 背景區塊的長寬比。挑圖時讓使用者自己框，不要我們從中間硬裁 */
-export const BACKGROUND_ASPECT: [number, number] = [2, 1];
+/**
+ * 挑圖時的裁切比例：直式，跟手機螢幕差不多。
+ *
+ * 照片是鋪滿整頁的背景（不是以前那條橫幅），裁成橫的再放大塞進直的螢幕，
+ * 只剩中間一小塊、而且糊掉。讓使用者自己框出要露出的那一塊，不要我們從中間硬裁。
+ */
+export const BACKGROUND_ASPECT: [number, number] = [9, 16];
 
-async function compress(uri: string): Promise<string> {
+async function compress(uri: string, width: number, height: number): Promise<string> {
   try {
-    const context = ImageManipulator.ImageManipulator.manipulate(uri).resize({ width: MAX_EDGE });
+    // 只縮不放，而且是縮長邊：直式照片用寬度去縮會變成 1600×2844 這種大圖。
+    // 量不到尺寸時不縮，只重新壓 JPEG
+    let context = ImageManipulator.ImageManipulator.manipulate(uri);
+    if (width > 0 && height > 0 && Math.max(width, height) > MAX_EDGE) {
+      context = context.resize(width >= height ? { width: MAX_EDGE } : { height: MAX_EDGE });
+    }
     const image = await context.renderAsync();
     const result = await image.saveAsync({
       compress: QUALITY,
@@ -54,7 +64,8 @@ export async function pickAndUploadGroupBackground(groupId: string): Promise<str
   });
   if (result.canceled || result.assets.length === 0) return null;
 
-  const compressed = await compress(result.assets[0].uri);
+  const asset = result.assets[0];
+  const compressed = await compress(asset.uri, asset.width, asset.height);
   const path = `${groupId}/${newId()}.jpg`;
 
   // 頭像也是這樣讀：fetch 在兩個平台都吃得下 file:// 與 blob: 網址
