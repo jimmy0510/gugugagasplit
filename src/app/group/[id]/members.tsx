@@ -27,7 +27,7 @@ import {
   Title,
 } from '@/ui/components';
 import { Avatar, AvatarUrlProvider } from '@/ui/Avatar';
-import { BACKGROUND_PRESETS, GroupBackground, normalizeHex } from '@/ui/GroupBackground';
+import { BACKGROUND_PRESETS, GroupBackground, GroupTheme, normalizeHex } from '@/ui/GroupBackground';
 import { KeysCard } from '@/ui/integrity';
 import { QrCode } from '@/ui/QrCode';
 import { radius, spacing, useTheme } from '@/ui/theme';
@@ -127,6 +127,7 @@ export default function MembersScreen() {
   );
 
   return (
+    <GroupTheme group={snapshot.group}>
     <AvatarUrlProvider members={snapshot.members}>
     <Screen>
       <Stack.Screen options={{ title: `${snapshot.group.name} · 群組` }} />
@@ -526,6 +527,7 @@ ${link}`;
       {error ? <Banner>{error}</Banner> : null}
     </Screen>
     </AvatarUrlProvider>
+    </GroupTheme>
   );
 }
 

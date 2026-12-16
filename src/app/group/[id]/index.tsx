@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useGroup } from '@/data/repository';
 import { Empty, Screen } from '@/ui/components';
 import { GroupBody } from '@/ui/GroupBody';
+import { GroupTheme } from '@/ui/GroupBackground';
 
 /**
  * 單一群組的獨立頁面。
@@ -17,9 +18,11 @@ export default function GroupScreen() {
   if (!id) return <Screen><Empty title="找不到這個群組" /></Screen>;
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: snapshot?.group.name ?? '群組' }} />
-      <GroupBody groupId={id} />
-    </Screen>
+    <GroupTheme group={snapshot?.group}>
+      <Screen>
+        <Stack.Screen options={{ title: snapshot?.group.name ?? '群組' }} />
+        <GroupBody groupId={id} />
+      </Screen>
+    </GroupTheme>
   );
 }

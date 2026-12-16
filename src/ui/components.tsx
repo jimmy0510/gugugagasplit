@@ -14,7 +14,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
-import { hairline, maxContentWidth, radius, spacing, tabularNums, useTheme, type Palette } from './theme';
+import {
+  hairline,
+  maxContentWidth,
+  radius,
+  spacing,
+  tabularNums,
+  useBackdrop,
+  useTheme,
+  type Palette,
+} from './theme';
 
 /**
  * 低彩度極簡元件庫，調性參照 Apple 系統介面。
@@ -88,6 +97,8 @@ export function Screen({
   safeTop?: boolean;
 }) {
   const t = useTheme();
+  // 群組背景是照片時，照片鋪在整頁最底下，不隨內容捲動
+  const backdrop = useBackdrop();
   const inner = (
     <View
       style={{
@@ -101,8 +112,12 @@ export function Screen({
     </View>
   );
   return (
+    // 底色放在最外層而不是 SafeAreaView 上：背景照片要從狀態列後面一路鋪到底，
+    // SafeAreaView 的內縮只該作用在內容上
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    {backdrop}
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: t.bg }}
+      style={{ flex: 1 }}
       edges={header || safeTop ? ['top', 'bottom'] : ['bottom']}>
       {header ? (
         // 分隔線要橫貫整個畫面，內容才置中收在 maxContentWidth 裡
@@ -131,6 +146,7 @@ export function Screen({
       )}
       {overlay}
     </SafeAreaView>
+    </View>
   );
 }
 

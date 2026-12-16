@@ -1,3 +1,4 @@
+import { createContext, useContext, type ReactNode } from 'react';
 import { Platform, useColorScheme } from 'react-native';
 
 /**
@@ -74,8 +75,34 @@ export const maxContentWidth = 640;
 /** 數字對齊用等寬字距，但保留系統字型的外觀 */
 export const tabularNums = { fontVariant: ['tabular-nums' as const] };
 
-export function useTheme(): Colors {
+/** 沒有任何覆寫時的配色：只看系統的深淺模式 */
+export function useBaseTheme(): Colors {
   return useColorScheme() === 'dark' ? palette.dark : palette.light;
+}
+
+/**
+ * 局部換掉配色。群組設了背景時，群組頁整個子樹都改用從背景長出來的配色，
+ * 元件照樣呼叫 useTheme()，不用知道自己是不是在一個有背景的群組裡。
+ *
+ * backdrop：鋪在整頁最底下的東西（背景照片 + 紗），由 <Screen> 放進去。
+ */
+interface ThemeOverride {
+  colors: Colors;
+  backdrop: ReactNode;
+}
+
+const OverrideContext = createContext<ThemeOverride | null>(null);
+
+export const ThemeOverrideProvider = OverrideContext.Provider;
+
+export function useTheme(): Colors {
+  const override = useContext(OverrideContext);
+  const base = useBaseTheme();
+  return override?.colors ?? base;
+}
+
+export function useBackdrop(): ReactNode {
+  return useContext(OverrideContext)?.backdrop ?? null;
 }
 
 export type Palette = Colors;
