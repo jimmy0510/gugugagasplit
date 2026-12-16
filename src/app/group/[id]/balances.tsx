@@ -28,6 +28,7 @@ import {
   Title,
 } from '@/ui/components';
 import { spacing, useTheme } from '@/ui/theme';
+import { GroupTheme } from '@/ui/GroupBackground';
 
 type Mode = 'simplified' | 'direct';
 
@@ -65,6 +66,7 @@ export default function BalancesScreen() {
   if (!snapshot || !view) return <Screen><Empty title="找不到這個群組" /></Screen>;
 
   return (
+    <GroupTheme group={snapshot.group}>
     <Screen>
       <Stack.Screen options={{ title: `${snapshot.group.name} · 結算` }} />
 
@@ -123,5 +125,6 @@ export default function BalancesScreen() {
         </Banner>
       ) : null}
     </Screen>
+    </GroupTheme>
   );
 }

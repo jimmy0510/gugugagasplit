@@ -1,0 +1,14 @@
+# 部署一份網頁預覽（不是正式網址），給人先看過再決定要不要推正式版與 OTA。
+# 每次執行都會拿到一個新的 *.expo.app 預覽網址，正式網址與手機都不受影響。
+# 沒有 on: 觸發條件，只會在有人手動執行時跑。
+name: Preview web
+
+jobs:
+  deploy_web_preview:
+    name: 網頁預覽
+    type: deploy
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://ielczttxqhgmpefbolvb.supabase.co
+      EXPO_PUBLIC_SUPABASE_KEY: sb_publishable_7N33sjVdcGN_qMyLYcnZOQ_Em74n49h
+    params:
+      prod: false

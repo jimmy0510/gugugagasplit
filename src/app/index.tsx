@@ -29,6 +29,7 @@ import { Avatar } from '@/ui/Avatar';
 import { GroupBody } from '@/ui/GroupBody';
 import { GroupStrip } from '@/ui/GroupStrip';
 import { spacing } from '@/ui/theme';
+import { GroupTheme } from '@/ui/GroupBackground';
 
 /**
  * 首頁 = 群組切換列 + 那個群組的完整內容。
@@ -137,8 +138,11 @@ export default function HomeScreen() {
   if (name === '') return <NamePrompt onDone={setName} error={error} />;
 
   const hasGroups = Boolean(groups && groups.length > 0);
+  const activeGroup = ordered.find((g) => g.id === activeId);
 
   return (
+    // 整頁（連同上面的切換列）換成目前這個群組的背景色系
+    <GroupTheme group={activeGroup}>
     <Screen
       // 切換列釘在最上面，取代原本那條寫著 gugugagasplit 的標題列——
       // 往下捲支出時它不會跟著走，隨時都能換群組。
@@ -200,6 +204,7 @@ export default function HomeScreen() {
         <Loading />
       )}
     </Screen>
+    </GroupTheme>
   );
 }
 

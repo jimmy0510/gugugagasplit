@@ -28,6 +28,7 @@ import {
   Segmented,
 } from '@/ui/components';
 import { spacing } from '@/ui/theme';
+import { GroupTheme } from '@/ui/GroupBackground';
 
 /**
  * 記錄還款。
@@ -95,6 +96,7 @@ export default function NewTransferScreen() {
     (!crossCurrency || (Number.isFinite(rate) && suggestedPaid !== null));
 
   return (
+    <GroupTheme group={snapshot.group}>
     <Screen>
       <Stack.Screen options={{ title: '記錄還款' }} />
 
@@ -192,5 +194,6 @@ export default function NewTransferScreen() {
         }}
       />
     </Screen>
+    </GroupTheme>
   );
 }

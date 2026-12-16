@@ -38,6 +38,7 @@ import {
 import { HistoryCard } from '@/ui/integrity';
 import { ReceiptStrip } from '@/ui/ReceiptStrip';
 import { spacing, useTheme } from '@/ui/theme';
+import { GroupTheme } from '@/ui/GroupBackground';
 
 const SPLIT_LABELS: { value: SplitType; label: string }[] = [
   { value: 'equal', label: '平均分' },
@@ -54,7 +55,11 @@ export default function ExpenseEditScreen() {
   if (loading && !snapshot) return <Screen><Loading /></Screen>;
   if (!snapshot) return <Screen><Banner>找不到群組</Banner></Screen>;
 
-  return <ExpenseForm snapshot={snapshot} expenseId={id} onDone={() => router.back()} />;
+  return (
+    <GroupTheme group={snapshot.group}>
+      <ExpenseForm snapshot={snapshot} expenseId={id} onDone={() => router.back()} />
+    </GroupTheme>
+  );
 }
 
 function ExpenseForm({
